@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AppError } from '../domain/errores';
+import { diaEnZona, fechaDeDia } from '../domain/fechas';
 import { CATEGORIAS, NOTAS_MAX_CARACTERES, ORIGENES_UBICACION, SEVERIDADES } from '../domain/tipos';
 import { autenticar, exigirRol, usuarioActual } from '../middleware/autenticacion';
 import { aReclamoDto } from '../services/dto';
@@ -53,10 +54,17 @@ const nuevoReclamoSchema = z
   });
 
 const votoSchema = z.object({ tipo: z.enum(['sigue', 'yaNoEsta'], { error: 'El voto no es válido.' }) });
+// La fecha estimada es un día: "AAAA-MM-DD". También se acepta un instante con zona
+// ("2026-12-10T00:00:00-03:00"), que se convierte al día que es en ZONA_HORARIA.
 const fechaSchema = z.object({
-  fechaEstimada: z.iso.datetime({ offset: true, error: 'La fecha estimada no es válida.' }).or(
-    z.iso.date({ error: 'La fecha estimada no es válida.' })
-  ),
+  fechaEstimada: z.iso
+    .date({ error: 'La fecha estimada no es válida.' })
+    .or(
+      z.iso
+        .datetime({ offset: true, error: 'La fecha estimada no es válida.' })
+        .transform((instante) => diaEnZona(new Date(instante)))
+    )
+    .transform(fechaDeDia),
 });
 const resolverSchema = z.object({ fotoResolucion: z.string().optional() });
 const rechazarSchema = z.object({ motivo: z.string().optional(), detalle: z.string().optional() });
@@ -112,7 +120,7 @@ rutasReclamos.post('/:id/tomar', exigirRol('admin'), async (req, res) => {
 
 rutasReclamos.post('/:id/reparacion', exigirRol('admin'), async (req, res) => {
   const { fechaEstimada } = fechaSchema.parse(req.body);
-  res.json(await aDto(await reclamos.pasarAReparacion(usuarioActual(req), idDe(req), new Date(fechaEstimada))));
+  res.json(await aDto(await reclamos.pasarAReparacion(usuarioActual(req), idDe(req), fechaEstimada)));
 });
 
 rutasReclamos.post('/:id/resolver', exigirRol('admin'), async (req, res) => {
@@ -127,7 +135,7 @@ rutasReclamos.post('/:id/rechazar', exigirRol('admin'), async (req, res) => {
 
 rutasReclamos.put('/:id/fecha-estimada', exigirRol('admin'), async (req, res) => {
   const { fechaEstimada } = fechaSchema.parse(req.body);
-  res.json(await aDto(await reclamos.definirFechaEstimada(usuarioActual(req), idDe(req), new Date(fechaEstimada))));
+  res.json(await aDto(await reclamos.definirFechaEstimada(usuarioActual(req), idDe(req), fechaEstimada)));
 });
 
 rutasReclamos.post('/:id/notas', exigirRol('admin'), async (req, res) => {

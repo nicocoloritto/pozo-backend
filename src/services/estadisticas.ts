@@ -4,14 +4,12 @@
 import type { Usuario } from '@prisma/client';
 import { prisma } from '../db';
 import { AppError } from '../domain/errores';
+import { partesEnZona } from '../domain/fechas';
 import { CATEGORIAS, ESTADOS } from '../domain/tipos';
 import type { Categoria, EstadoReclamo } from '../domain/tipos';
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MS_POR_DIA = 1000 * 60 * 60 * 24;
-// Los meses se cuentan en hora de Argentina (UTC-3) para que un reclamo de la noche del 31
-// no caiga en el mes siguiente.
-const OFFSET_ARGENTINA_MS = -3 * 60 * 60 * 1000;
 
 function reclamosDe(municipioId: string, barrio?: string) {
   return prisma.reclamo.findMany({
@@ -40,9 +38,11 @@ async function exigirAcceso(usuario: Usuario, municipioId: string) {
 const redondear = (valor: number) => Math.round(valor * 10) / 10;
 const porcentaje = (parte: number, total: number) => (total ? redondear((parte / total) * 100) : 0);
 
+// Los meses se cuentan en ZONA_HORARIA, no en la del servidor: un reclamo de la noche del 31
+// no cae en el mes siguiente.
 function numeroDeMes(fecha: Date): number {
-  const local = new Date(fecha.getTime() + OFFSET_ARGENTINA_MS);
-  return local.getUTCFullYear() * 12 + local.getUTCMonth();
+  const { anio, mes } = partesEnZona(fecha);
+  return anio * 12 + (mes - 1);
 }
 
 // Siempre 6 meses, del más viejo al actual, con 0 donde no hubo reclamos.

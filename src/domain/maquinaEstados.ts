@@ -2,6 +2,7 @@
 // Cada función es pura: recibe el reclamo, devuelve el próximo estado o tira AppError. Quien
 // persiste es services/reclamos.ts.
 import { AppError } from './errores';
+import { diaDeFecha, diaEnZona } from './fechas';
 import { CATEGORIAS_PELIGROSAS, MOTIVOS_RECHAZO, VOTOS_YA_NO_ESTA_NECESARIOS } from './tipos';
 import type { Categoria, EstadoReclamo, MotivoRechazo } from './tipos';
 
@@ -49,11 +50,10 @@ export function decidirTomar(reclamo: ReclamoParaTransicion, areaId: string | un
   };
 }
 
-const MS_POR_DIA = 1000 * 60 * 60 * 24;
-
 // La fecha estimada no puede ser anterior a hoy: mismo criterio que "atrasado" (hoy mismo vale).
+// "Hoy" es el día en ZONA_HORARIA, no en la zona del servidor.
 export function exigirFechaNoPasada(fechaEstimada: Date, ahora = new Date()): void {
-  if (ahora.getTime() - fechaEstimada.getTime() >= MS_POR_DIA) {
+  if (diaDeFecha(fechaEstimada) < diaEnZona(ahora)) {
     throw new AppError('INVALID_INPUT', 'La fecha estimada no puede ser anterior a hoy');
   }
 }

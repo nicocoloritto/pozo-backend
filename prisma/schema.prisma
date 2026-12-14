@@ -91,7 +91,7 @@ model Reclamo {
 
   areaAsignada     String?
   area             Area?     @relation(fields: [areaAsignada], references: [id])
-  fechaEstimada    DateTime?
+  fechaEstimada    DateTime? // un día sin hora: la medianoche UTC de ese día (domain/fechas.ts)
   fotoResolucion   String?
   fotoResolucionKey String?
   motivoRechazoTipo String? // uno de MOTIVOS_RECHAZO
@@ -103,6 +103,14 @@ model Reclamo {
 
   @@index([municipioId, status])
   @@index([autorId])
+}
+
+// Último número de expediente usado en cada año (EXP-26-00001, EXP-26-00002…). Se incrementa
+// en la misma transacción que crea el reclamo, así que dos reclamos nunca reciben el mismo
+// número. Ver generarCaseNumber en services/reclamos.ts.
+model ContadorExpediente {
+  anio   Int @id
+  ultimo Int
 }
 
 model CambioEstado {
