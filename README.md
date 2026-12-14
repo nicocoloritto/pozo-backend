@@ -89,7 +89,7 @@ Los errores salen siempre como `{ "error": { "code", "message" } }`. Los código
 | `POST /reclamos/:id/confirmaciones` | vecino | "Sigue ahí". |
 | `POST /reclamos/:id/votos` | vecino | `{ "tipo": "sigue" \| "yaNoEsta" }`. |
 | `POST /reclamos/:id/tomar` | municipio | Pasa a `EnviadoAlMunicipio` y asigna el área de su categoría. |
-| `POST /reclamos/:id/reparacion` | municipio | `{ "fechaEstimada" }` obligatoria. Pasa a `EnReparacion`. |
+| `POST /reclamos/:id/reparacion` | municipio | `{ "fechaEstimada": "2026-12-01" }` obligatoria. Pasa a `EnReparacion`. |
 | `PUT /reclamos/:id/fecha-estimada` | municipio | `{ "fechaEstimada": "2026-12-01" }`. Cambia la fecha de un reclamo en reparación. |
 | `POST /reclamos/:id/resolver` | municipio | `{ "fotoResolucion" }` obligatoria. Pasa a `Resuelto`. |
 | `POST /reclamos/:id/rechazar` | municipio | `{ "motivo", "detalle"? }`. Pasa a `Rechazado`. |
@@ -117,7 +117,20 @@ Las reglas puras están en `src/domain/` y los casos de uso en `src/services/rec
 - Si hay un reclamo abierto de la misma categoría a menos de 50 m, de cualquier autor, responde
   `409 RECLAMO_CERCANO` con ese `reclamo` y la `distanciaMetros`. Con `publicarIgual: true` publica
   igual. El chequeo y el alta corren en la misma transacción.
-- Le asigna un número de expediente `EXP-AA-NNNNN`, que también es su id.
+- Le asigna un número de expediente `EXP-AA-NNNNN`, que también es su id. `NNNNN` sale de un
+  contador por año (tabla `ContadorExpediente`) que se incrementa en la misma transacción del
+  alta: `EXP-26-00001`, `EXP-26-00002`… Nunca se repite. La primera vez en un año arranca
+  después del número más alto que ya exista.
+
+**Fechas y husos horarios** (`src/domain/fechas.ts`). El servidor puede estar en UTC y los
+teléfonos en hora de Argentina, así que nada depende de la zona del servidor:
+
+- Los instantes (creación, historial, votos, notas) viajan en UTC, en ISO con `Z`. La app los
+  muestra en la zona del teléfono.
+- "Hoy", el mes de un reclamo (estadísticas) y el año del expediente se calculan en
+  `America/Argentina/Buenos_Aires`.
+- La fecha estimada es un día sin hora: se manda y se devuelve como `"AAAA-MM-DD"`. También se
+  acepta un instante con zona, que se convierte al día que es en Argentina.
 
 **Votos.**
 
@@ -146,6 +159,6 @@ de otro). Cada transición queda en el historial con fecha y autor.
 **Prioridad y atrasado.** Todo reclamo trae `prioridad` y `atrasado`, calculados en cada respuesta
 (`src/domain/prioridad.ts`) y no guardados. La prioridad suma 10 por cada "sigue ahí", resta 10 por
 cada "ya no está" y suma 2 por cada día desde la creación; nunca baja de 0. Un reclamo está atrasado
-si tiene fecha estimada, pasó un día completo desde esa fecha y no está cerrado.
+si tiene fecha estimada, ese día ya terminó en Argentina y no está cerrado.
 
 

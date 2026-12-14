@@ -2,6 +2,7 @@
 // pozo/mobile/types/user.ts), para que reemplazar los services/ de la app no obligue a tocar
 // las pantallas. Los campos vacíos se omiten en vez de viajar como null.
 import type { Area, CambioEstado, Nota, Reclamo, Usuario, Voto } from '@prisma/client';
+import { diaDeFecha } from '../domain/fechas';
 import { calcularPrioridad, estaAtrasado } from '../domain/prioridad';
 
 export type ReclamoConRelaciones = Reclamo & { historial: CambioEstado[]; votos: Voto[]; notas: Nota[] };
@@ -55,7 +56,8 @@ export function aReclamoDto(r: ReclamoConRelaciones, contexto: ContextoReclamoDt
         autor: opcional(c.autorId),
       })),
     areaAsignada: opcional(r.areaAsignada),
-    fechaEstimada: r.fechaEstimada?.toISOString(),
+    // Un día sin hora ("AAAA-MM-DD"): la app lo muestra tal cual, sin pasarlo por su zona.
+    fechaEstimada: r.fechaEstimada ? diaDeFecha(r.fechaEstimada) : undefined,
     notas: r.notas.length
       ? [...r.notas]
           .sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.id - b.id)

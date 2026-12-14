@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { prisma } from '../src/db';
+import { diaEnZona, fechaDeDia } from '../src/domain/fechas';
 
 const DATOS = join(__dirname, 'data');
 
@@ -156,7 +157,7 @@ async function main() {
         ultimoVotoFecha: r.ultimoVoto ? new Date(r.ultimoVoto.fecha) : undefined,
         createdAt: new Date(r.createdAt),
         areaAsignada: r.areaAsignada,
-        fechaEstimada: r.fechaEstimada ? new Date(r.fechaEstimada) : undefined,
+        fechaEstimada: r.fechaEstimada ? fechaDeDia(diaEnZona(new Date(r.fechaEstimada))) : undefined,
         fotoResolucion: r.fotoResolucion,
         fotoResolucionKey: r.fotoResolucionKey,
         motivoRechazoTipo: r.motivoRechazoTipo,

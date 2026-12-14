@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { crearApp } from '../src/app';
 import { prisma } from '../src/db';
+import { diaEnZona, partesEnZona } from '../src/domain/fechas';
 import { reiniciarLimites } from '../src/middleware/limiteIntentos';
 
 const app = crearApp();
@@ -23,6 +24,7 @@ async function limpiar() {
   await prisma.voto.deleteMany();
   await prisma.cambioEstado.deleteMany();
   await prisma.reclamo.deleteMany();
+  await prisma.contadorExpediente.deleteMany();
   await prisma.usuario.deleteMany();
   await prisma.barrio.deleteMany();
 }
@@ -81,7 +83,8 @@ async function loginAdmin(email = 'admin@caba.gob.ar') {
 const con = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 const DIA = 24 * 60 * 60 * 1000;
-const enDias = (n: number) => new Date(Date.now() + n * DIA).toISOString();
+// Fecha estimada: un día "AAAA-MM-DD" contado desde hoy en la zona de los municipios.
+const enDias = (n: number) => diaEnZona(new Date(Date.now() + n * DIA));
 
 async function publicar(token: string, cambios: Record<string, unknown> = {}) {
   const res = await request(app).post('/reclamos').set(con(token)).send({ ...reclamoValido, ...cambios });
@@ -291,6 +294,27 @@ describe('publicar reclamos', () => {
     expect(res.body.id).toMatch(/^EXP-\d{2}-\d{5}$/);
     expect(res.body.history).toHaveLength(1);
     expect(res.body.history[0]).toMatchObject({ status: 'Reportado', autor: vecino.id });
+  });
+
+  it('numera los expedientes en orden, sin repetir, con el año de la zona horaria', async () => {
+    const { token } = await registrarVecino(1);
+    const prefijo = `EXP-${String(partesEnZona(new Date()).anio).slice(-2)}-`;
+    const lejos = (n: number) => ({ latitude: -34.6 + n * 0.01, publicarIgual: true });
+    const primero = await publicar(token, lejos(0));
+    const segundo = await publicar(token, lejos(1));
+    expect(primero.id).toBe(`${prefijo}00001`);
+    expect(segundo.id).toBe(`${prefijo}00002`);
+  });
+
+  it('el contador de un año arranca después del número más alto que ya existe', async () => {
+    const { token, id: autorId } = await registrarVecino(1);
+    const prefijo = `EXP-${String(partesEnZona(new Date()).anio).slice(-2)}-`;
+    const { latitude, longitude, ...resto } = reclamoValido;
+    await prisma.reclamo.create({
+      // Como en los datos de prueba: el id no es el número de expediente.
+      data: { ...resto, latitude, longitude, id: 'r17', caseNumber: `${prefijo}00117`, autorId, status: 'Reportado' },
+    });
+    expect((await publicar(token, { latitude: latitude + 0.05 })).id).toBe(`${prefijo}00118`);
   });
 
   it.each([
@@ -547,6 +571,10 @@ describe('gestión municipal', () => {
       request(app).put(`/reclamos/${reclamo.id}/fecha-estimada`).set(con(admin)).send({ fechaEstimada });
     expect((await cambiar(enDias(-3))).body.error.code).toBe('INVALID_INPUT');
     expect((await cambiar(enDias(10))).status).toBe(200);
+    // Un instante con zona se convierte al día que es en Argentina: el 10/12 a las 23 h de
+    // Argentina ya es 11/12 en UTC, pero la fecha es el 10.
+    const conHora = await cambiar('2099-12-10T23:00:00-03:00');
+    expect(conHora.body.fechaEstimada).toBe('2099-12-10');
   });
 
   it('exige foto para resolver y un motivo de la lista para rechazar', async () => {

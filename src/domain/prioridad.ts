@@ -1,6 +1,7 @@
 // Prioridad de la bandeja del municipio y atraso de la fecha estimada. Funciones puras: el
 // porqué de cada regla está en pozo/docs/decisiones.md. `ahora` es un parámetro para que sean
 // testeables de forma determinística.
+import { diaDeFecha, diaEnZona } from './fechas';
 import { esEstadoFinal } from './maquinaEstados';
 
 const MS_POR_DIA = 1000 * 60 * 60 * 24;
@@ -55,9 +56,9 @@ export function calcularPrioridad(reclamo: CamposPrioridad, ahora: Date): number
 
 export type CamposAtrasado = { status: string; fechaEstimada: Date | null };
 
-// Atrasado: tiene fecha estimada, ya pasó (un día completo después de esa fecha) y el reclamo
-// no está cerrado. La fecha solo se define en reparación, así que en la práctica es EnReparacion.
+// Atrasado: tiene fecha estimada, ese día ya terminó (en ZONA_HORARIA) y el reclamo no está
+// cerrado. La fecha solo se define en reparación, así que en la práctica es EnReparacion.
 export function estaAtrasado(reclamo: CamposAtrasado, ahora: Date): boolean {
   if (esEstadoFinal(reclamo.status) || !reclamo.fechaEstimada) return false;
-  return diasDesde(reclamo.fechaEstimada, ahora) > 0;
+  return diaEnZona(ahora) > diaDeFecha(reclamo.fechaEstimada);
 }

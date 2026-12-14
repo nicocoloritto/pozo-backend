@@ -7,6 +7,7 @@ import type { Usuario } from '@prisma/client';
 import { prisma } from '../db';
 import { distanciaEnMetros, RADIO_RECLAMO_CERCANO_METROS, rectanguloAlrededor } from '../domain/distancia';
 import { AppError } from '../domain/errores';
+import { partesEnZona } from '../domain/fechas';
 import {
   decidirPasarAReparacion,
   decidirRechazar,
@@ -61,13 +62,28 @@ function exigirMismoMunicipio(admin: Usuario, municipioId: string) {
   }
 }
 
-// El número de expediente también es el id del reclamo, así que no puede repetirse.
-async function generarCaseNumber(tx: Tx): Promise<string> {
-  const year = new Date().getFullYear().toString().slice(-2);
-  for (;;) {
-    const caseNumber = `EXP-${year}-${Math.floor(10000 + Math.random() * 90000)}`;
-    if (!(await tx.reclamo.findUnique({ where: { id: caseNumber }, select: { id: true } }))) return caseNumber;
-  }
+// El número de expediente es único (y en los reclamos nuevos también es el id). Sale de un
+// contador por año (tabla ContadorExpediente) que se incrementa dentro de la transacción del
+// alta: EXP-26-00001, EXP-26-00002… El año es el de ZONA_HORARIA, no el del servidor: un
+// reclamo del 31/12 a las 22 h todavía es del año que termina.
+async function generarCaseNumber(tx: Tx, ahora: Date): Promise<string> {
+  const { anio } = partesEnZona(ahora);
+  const prefijo = `EXP-${String(anio).slice(-2)}-`;
+  const contador = await tx.contadorExpediente.findUnique({ where: { anio } });
+  const { ultimo } = contador
+    ? await tx.contadorExpediente.update({ where: { anio }, data: { ultimo: { increment: 1 } } })
+    : await tx.contadorExpediente.create({ data: { anio, ultimo: (await mayorNumeroUsado(tx, prefijo)) + 1 } });
+  return `${prefijo}${String(ultimo).padStart(5, '0')}`;
+}
+
+// La primera vez que se numera en un año, el contador arranca después del número más alto que
+// ya tenga un reclamo de ese año (los de los datos de prueba, por ejemplo).
+async function mayorNumeroUsado(tx: Tx, prefijo: string): Promise<number> {
+  const existentes = await tx.reclamo.findMany({
+    where: { caseNumber: { startsWith: prefijo } },
+    select: { caseNumber: true },
+  });
+  return existentes.reduce((mayor, { caseNumber }) => Math.max(mayor, Number(caseNumber.slice(prefijo.length)) || 0), 0);
 }
 
 // --- Consultas ------------------------------------------------------------------------
@@ -132,8 +148,8 @@ export async function publicar(autor: Usuario, input: NuevoReclamo) {
         });
       }
     }
-    const caseNumber = await generarCaseNumber(tx);
     const ahora = new Date();
+    const caseNumber = await generarCaseNumber(tx, ahora);
     return tx.reclamo.create({
       data: {
         id: caseNumber,
